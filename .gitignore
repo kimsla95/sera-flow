@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Build
+build/
+dist/
+*.spec.bak
+
+# Google OAuth / 인증 정보 (절대 커밋 금지)
+credentials.json
+client_secret*.json
+token.json
+token*.json
+*.token
+
+# 개인정보성 데이터 / 로그
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+logs/
+backups/
+exports/
+smoke*.png
