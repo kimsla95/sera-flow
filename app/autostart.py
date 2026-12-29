@@ -1,4 +1,8 @@
-"""Windows 로그인 시 자동 실행 (HKCU Run 키). 사용자가 설정에서 켠 경우에만 등록한다."""
+"""Windows 로그인 시 자동 실행 (HKCU Run 키).
+
+윈도우 업데이트가 밤사이 PC를 재시작해도 다시 켜지도록 처음 실행 때 한 번 켜 둔다.
+사용자가 설정에서 끄면 그 뒤로는 다시 켜지 않는다.
+"""
 from __future__ import annotations
 
 import logging
@@ -20,20 +24,39 @@ def launch_command() -> str:
     return f'"{pythonw if pythonw.exists() else exe}" "{main}"'
 
 
-def is_enabled() -> bool:
+def registered_command() -> str | None:
     if sys.platform != "win32":
-        return False
+        return None
     import winreg
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.QueryValueEx(key, VALUE_NAME)
-            return True
+            value, _ = winreg.QueryValueEx(key, VALUE_NAME)
+            return str(value)
     except FileNotFoundError:
-        return False
+        return None
     except OSError:
         log.exception("자동 실행 상태 확인 실패")
-        return False
+        return None
+
+
+def is_enabled() -> bool:
+    return registered_command() is not None
+
+
+def apply_default(db) -> None:
+    """처음 한 번은 자동 실행을 켜고, 켜 둔 상태면 바뀐 실행 경로로 다시 등록한다."""
+    if sys.platform != "win32":
+        return
+    try:
+        if not db.get_bool("autostart_default_applied"):
+            set_enabled(True)
+            db.set_setting("autostart_enabled", True)
+            db.set_setting("autostart_default_applied", True)
+        elif db.get_bool("autostart_enabled") and registered_command() != launch_command():
+            set_enabled(True)
+    except Exception:
+        log.exception("자동 실행 기본값 적용 실패")
 
 
 def set_enabled(enabled: bool) -> None:

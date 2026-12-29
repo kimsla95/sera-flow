@@ -1,4 +1,4 @@
-"""위젯에 마우스를 올리면 나타나는 오늘의 시간대별 업무 목록.
+"""위젯 메뉴나 트레이의 '오늘의 일정 보기'로 여는 오늘의 시간대별 업무 목록.
 
 - Qt.Tool 창(Qt.Popup 아님)이라 내부를 클릭해도 닫히지 않는다.
 - 위젯/팝업 어느 쪽에도 커서가 없을 때만 지연 후 닫는다. '고정'하면 닫히지 않는다.
@@ -153,7 +153,11 @@ class SchedulePopup(QWidget):
         h = min(self.sizeHint().height(), int(avail.height() * 0.8))
         self.resize(WIDTH, h)
         x = a.left() + (a.width() - WIDTH) // 2
-        y = a.bottom() + 2
+        below = a.bottom()
+        memos = getattr(self.controller, "memos", None)
+        if memos is not None and memos.strip.isVisible() and not any(n.expanded for n in memos.notes):
+            below = max(below, memos.strip.frameGeometry().bottom())
+        y = below + 2
         if y + h > avail.bottom():
             y = a.top() - h - 2
         x = max(avail.left(), min(x, avail.right() - WIDTH))
@@ -255,6 +259,14 @@ class SchedulePopup(QWidget):
 
         if status.state == "before":
             self._section("출근 전입니다. 출근하면 시간표가 생성됩니다.")
+        all_day = m.all_day_events()
+        if all_day:
+            self._section("종일 일정", MEETING)
+            label = QLabel(" · ".join(all_day))
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            label.setStyleSheet(f"color:{MEETING}; background:transparent; padding:2px 4px;")
+            self.body_layout.addWidget(label)
         if scheduled:
             done_n = sum(1 for t in scheduled if t.done)
             self._section(f"시간표 (완료 {done_n}/{len(scheduled)})")

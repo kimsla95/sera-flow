@@ -6,13 +6,16 @@
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -37,6 +40,9 @@ PALETTE = (
 TAB_HEIGHT = 36
 GAP = 6
 LABEL_MAX = 140
+TOPMOST_INTERVAL_MS = 1500
+HWND_TOPMOST = -1
+SWP_FLAGS = 0x0001 | 0x0002 | 0x0010 | 0x0200  # NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
 
 
 def color_for(slot: int) -> tuple[str, str]:
@@ -283,6 +289,28 @@ class MemoBoard:
             app.screenAdded.connect(self._watch_screen)
             app.screenRemoved.connect(lambda *_: self.place_all())
             app.primaryScreenChanged.connect(lambda *_: self.place_all())
+        self._topmost_timer = QTimer(self.strip)
+        self._topmost_timer.setInterval(TOPMOST_INTERVAL_MS)
+        self._topmost_timer.timeout.connect(self.keep_on_top)
+        self._topmost_timer.start()
+
+    def keep_on_top(self) -> None:
+        """다른 프로그램이 항상-위로 올라와도 메모를 다시 맨 위에 둔다.
+        메뉴나 확인창이 열려 있을 때는 그 창을 가리지 않도록 건너뛴다.
+        """
+        if not self.strip.isVisible():
+            return
+        if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return
+        if sys.platform != "win32":
+            self.strip.raise_()
+            return
+        try:
+            ctypes.windll.user32.SetWindowPos(
+                ctypes.c_void_p(int(self.strip.winId())), ctypes.c_void_p(HWND_TOPMOST), 0, 0, 0, 0, SWP_FLAGS
+            )
+        except Exception:
+            log.exception("메모 최상단 고정 실패")
 
     def _watch_screen(self, screen) -> None:
         screen.availableGeometryChanged.connect(self.place_all)
@@ -426,18 +454,19 @@ class MemoBoard:
         self.lift_popup()
 
     def lift_popup(self) -> None:
-        """메모를 다른 프로그램보다 앞에 두고, 그 위에 일정 팝업과 위젯을 올린다.
+        """일정 팝업과 위젯을 올린 뒤 메모를 맨 위에 둔다.
 
         stackUnder는 항상-위 속성을 풀어 메모가 일반 창 뒤로 숨는다.
         """
         popup = getattr(self.controller, "popup", None)
         widget = self.controller.widget
-        if self.strip.isVisible():
-            self.strip.raise_()
         if popup is not None and popup.isVisible():
             popup.raise_()
         if widget is not None and widget.isVisible():
             widget.raise_()
+        if self.strip.isVisible():
+            self.strip.raise_()
+            self.keep_on_top()
 
     def save_all(self) -> None:
         for note in self.notes:

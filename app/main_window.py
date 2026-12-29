@@ -10,13 +10,16 @@
 """
 from __future__ import annotations
 
+import ctypes
 import logging
+import sys
 from datetime import date
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -41,6 +45,7 @@ log = logging.getLogger(__name__)
 WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 TABLE_HEADERS = ["완료", "시작", "종료", "업무명", "상태", "우선순위", "출처", "비고"]
 C_DONE, C_START, C_END, C_NAME, C_STATUS, C_PRIORITY, C_SOURCE, C_NOTE = range(8)
+DEFAULT_SIZE = (1040, 820)
 
 
 class MainWindow(QMainWindow):
@@ -53,17 +58,22 @@ class MainWindow(QMainWindow):
         self._tray_hint_shown = False
         self.setWindowTitle(f"{APP_NAME} - 업무 시간관리")
         self.setWindowIcon(app_icon())
-        self.resize(1040, 820)
-        self.setMinimumSize(900, 680)
+        self.resize(*DEFAULT_SIZE)
+        self.setMinimumSize(640, 480)
 
-        central = QWidget(self)
+        central = QWidget()
         central.setObjectName("central")
         root = QVBoxLayout(central)
         root.addWidget(self._build_header())
         root.addWidget(self._build_schedule(), stretch=3)
         root.addLayout(self._build_checklists(), stretch=2)
         root.addLayout(self._build_footer())
-        self.setCentralWidget(central)
+        # 화면이 작으면 내용이 잘리지 않고 스크롤된다.
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidget(central)
+        self.setCentralWidget(self.scroll)
 
         self._clock = QTimer(self)
         self._clock.timeout.connect(self._tick)
@@ -71,7 +81,13 @@ class MainWindow(QMainWindow):
 
         controller.changed.connect(self.refresh)
         controller.tick.connect(self.refresh)
+        controller.tick.connect(self.check_scale)
         controller.settings_changed.connect(self.refresh)
+        controller.gcal.state_changed.connect(self._refresh_gcal)
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.screenAdded.connect(lambda *_: QTimer.singleShot(1000, self.check_scale))
+            app.screenRemoved.connect(lambda *_: QTimer.singleShot(1000, self.check_scale))
         self._tick()
         self.refresh()
 
@@ -91,8 +107,10 @@ class MainWindow(QMainWindow):
         self.lbl_now_task = QLabel()
         self.lbl_now_task.setStyleSheet("font-size: 11pt; font-weight: bold; color:#1f6feb;")
         self.lbl_now_task.setWordWrap(True)
-        self.lbl_gcal = QLabel("Google Calendar: 연동 안 됨 (6단계에서 구현 예정)")
-        self.lbl_gcal.setStyleSheet("color:#57606a;")
+        self.lbl_gcal = QLabel()
+        self.lbl_gcal.setTextFormat(Qt.TextFormat.PlainText)
+        self.lbl_gcal.setMaximumWidth(320)
+        self.lbl_gcal.setWordWrap(True)
 
         self.btn_clock_in = QPushButton("출근")
         self.btn_clock_in.setObjectName("primary")
@@ -138,6 +156,12 @@ class MainWindow(QMainWindow):
         self.table.itemDoubleClicked.connect(lambda item: self._edit_row(item.row()))
         self.table.itemSelectionChanged.connect(lambda: self._on_list_selected(self.table))
         self._active_list = self.table
+        self.lbl_all_day = QLabel()
+        self.lbl_all_day.setTextFormat(Qt.TextFormat.PlainText)
+        self.lbl_all_day.setWordWrap(True)
+        self.lbl_all_day.setStyleSheet(f"color:{MEETING}; font-weight:bold;")
+        self.lbl_all_day.hide()
+        layout.addWidget(self.lbl_all_day)
         layout.addWidget(self.table)
 
         self.lbl_empty = QLabel()
@@ -206,6 +230,7 @@ class MainWindow(QMainWindow):
             (row1, "unassigned", "미배정 업무", lambda: c.show_unassigned(self)),
             (row2, "routine", "업무 루틴 관리", lambda: c.open_routine_settings(self)),
             (row2, "meeting", "회의 중 숨기기", c.toggle_meeting_hidden),
+            (row2, "gcal", "Google Calendar 연동", lambda: c.gcal_action(self)),
             (row2, "settings", "설정", lambda: c.open_settings(self)),
         ]
         self.footer_buttons: dict[str, QPushButton] = {}
@@ -241,6 +266,16 @@ class MainWindow(QMainWindow):
         self.footer_buttons["edit"].setEnabled(self.table.currentRow() >= 0 and self.table.rowCount() > 0)
         self.footer_buttons["delete"].setEnabled(self._selected_task_id() is not None)
 
+    def _refresh_gcal(self) -> None:
+        g = self.controller.gcal
+        ready = g.connected() and not g.sync.needs_login
+        self.lbl_gcal.setText(f"Google Calendar: {g.status_line()}")
+        self.lbl_gcal.setToolTip(g.counts_text(detail=True))
+        self.lbl_gcal.setStyleSheet(f"color:{WARN if g.has_error() else '#57606a'};")
+        btn = self.footer_buttons["gcal"]
+        btn.setText("캘린더 동기화" if ready else "Google Calendar 연동")
+        btn.setEnabled(not (ready and g.busy))
+
     def refresh(self) -> None:
         try:
             self._refresh()
@@ -274,6 +309,11 @@ class MainWindow(QMainWindow):
         month_tasks = m.period_tasks(month_start, month_end, "monthly")
         self.week_box.setTitle(self._period_title("이번 주 해야 할 일", week_start, week_end, week_tasks))
         self.month_box.setTitle(self._period_title("이번 달 해야 할 일", month_start, month_end, month_tasks))
+
+        self._refresh_gcal()
+        all_day = m.all_day_events(now.date())
+        self.lbl_all_day.setText("종일 일정: " + " · ".join(all_day) if all_day else "")
+        self.lbl_all_day.setVisible(bool(all_day))
 
         tasks = m.tasks()
         conflict_ids = m.conflict_ids()
@@ -444,6 +484,83 @@ class MainWindow(QMainWindow):
         item = self.table.item(row, C_NAME)
         if item is not None:
             self.controller.edit_task(item.data(Qt.ItemDataRole.UserRole), self)
+
+    # ---------------------------------------------------------------- 표시
+    def show_fitted(self) -> None:
+        """현재 화면 배율에 맞춰 창을 띄운다.
+
+        노트북(125%)과 모니터(100%)를 오가는 동안 윈도우가 창을 옮기면 Qt가 배율 변경을 놓쳐
+        내용이 큰 배율로 그려지고 오른쪽과 아래가 잘린다. 이때는 창을 새로 만든다.
+        """
+        if self.isMinimized():
+            self.showNormal()
+        if self.windowHandle() is None:
+            self._place_first()
+        elif not self.isVisible() or self.scale_mismatch():
+            if self.isVisible():
+                log.info("전체 화면 배율이 맞지 않아 창을 다시 만듭니다")
+            self.hide()
+            self.destroy()
+            self.fit_to_screen()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        QTimer.singleShot(0, self.fit_to_screen)
+
+    def _place_first(self) -> None:
+        widget = self.controller.widget
+        screen = None
+        if widget is not None and widget.isVisible():
+            screen = widget.screen()
+        screen = screen or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        self.setScreen(screen)
+        avail = screen.availableGeometry()
+        width = min(DEFAULT_SIZE[0], avail.width() - 16)
+        height = min(DEFAULT_SIZE[1], avail.height() - 40)
+        self.resize(max(width, self.minimumWidth()), max(height, self.minimumHeight()))
+        self.move(avail.left() + (avail.width() - self.width()) // 2, avail.top() + max(0, (avail.height() - self.height()) // 2 - 16))
+
+    def scale_mismatch(self) -> bool:
+        if sys.platform != "win32" or self.windowHandle() is None:
+            return False
+        try:
+            hwnd = ctypes.c_void_p(int(self.winId()))
+            user32 = ctypes.windll.user32
+            dpr = self.devicePixelRatioF()
+            dpi = user32.GetDpiForWindow(hwnd)
+            if dpi and abs(dpi / 96 - dpr) > 0.01:
+                return True
+            rect = (ctypes.c_long * 4)()
+            if self.isVisible() and user32.GetClientRect(hwnd, ctypes.byref(rect)):
+                native_w, native_h = rect[2], rect[3]
+                return abs(native_w - round(self.width() * dpr)) > 4 or abs(native_h - round(self.height() * dpr)) > 4
+        except Exception:
+            log.exception("전체 화면 배율 확인 실패")
+        return False
+
+    def fit_to_screen(self) -> None:
+        frame = self.frameGeometry()
+        screen = QGuiApplication.screenAt(frame.center()) or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        avail = screen.availableGeometry()
+        extra_w = max(0, frame.width() - self.width())
+        extra_h = max(0, frame.height() - self.height())
+        width = min(self.width(), avail.width() - extra_w)
+        height = min(self.height(), avail.height() - extra_h)
+        if (width, height) != (self.width(), self.height()):
+            self.resize(max(width, self.minimumWidth()), max(height, self.minimumHeight()))
+        frame = self.frameGeometry()
+        x = max(avail.left(), min(frame.left(), avail.right() - frame.width() + 1))
+        y = max(avail.top(), min(frame.top(), avail.bottom() - frame.height() + 1))
+        if (x, y) != (frame.left(), frame.top()):
+            self.move(x, y)
+
+    def check_scale(self) -> None:
+        if self.isVisible() and self.scale_mismatch():
+            self.show_fitted()
 
     def _back_to_widget(self) -> None:
         self.hide()

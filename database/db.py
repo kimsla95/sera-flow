@@ -34,6 +34,8 @@ DEFAULT_SETTINGS: dict[str, str] = {
     "gcal_enabled": "0",
     "gcal_auto_sync": "1",
     "gcal_sync_interval_minutes": "5",
+    "gcal_account": "",
+    "gcal_calendars": "[]",
     "gcal_selected_calendars": "[]",
     "gcal_only_my_events": "1",
     "gcal_only_accepted": "0",

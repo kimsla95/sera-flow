@@ -56,6 +56,10 @@ def main() -> int:
         instance.release()
         return 1
 
+    from app import autostart
+
+    autostart.apply_default(db)
+
     from app.controller import AppController
     from app.memo_panel import MemoBoard
     from app.main_window import MainWindow
@@ -93,17 +97,20 @@ def main() -> int:
     instance.activated.connect(on_activated)
 
     controller.memos = MemoBoard(controller)
-    show_widget = db.get_bool("widget_enabled")
     if db.get_bool("meeting_hidden"):
-        controller.widget.hide()
-    else:
-        controller.memos.show_tabs()
-        if show_widget:
-            controller.widget.show()
-        if db.get_bool("show_main_on_start") or (not show_widget and controller.tray is None):
-            controller.show_main()
+        # 회의 숨기기를 켠 채 꺼졌다면, 다시 켰을 때 아무 창도 안 보이게 된다.
+        db.set_setting("meeting_hidden", False)
+        log.info("지난 실행의 회의 중 숨기기를 해제하고 시작")
+    show_widget = db.get_bool("widget_enabled")
+    controller.memos.show_tabs()
+    if show_widget:
+        controller.widget.show()
+    if db.get_bool("show_main_on_start") or (not show_widget and controller.tray is None):
+        controller.show_main()
 
+    controller.gcal.start_auto()
     code = app.exec()
+    controller.gcal.shutdown()
     controller.memos.save_all()
     controller.widget.save_position()
     db.close()

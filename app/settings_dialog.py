@@ -5,17 +5,20 @@ import logging
 import os
 from datetime import date, timedelta
 
-from PySide6.QtCore import QDate, Signal
+from PySide6.QtCore import QDate, QStandardPaths, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import (
 from app.report_exporter import period_for
 
 from app import autostart, paths
+from app.styles import WARN
 from app.task_manager import TaskManager
 from database.db import Database, DatabaseError
 
@@ -57,7 +61,7 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(self._general_tab(), "일반 설정")
         self.tabs.addTab(self._routine_tab(), "업무 루틴 관리")
         self.tabs.addTab(self._notification_tab(), "알림 설정")
-        self.tabs.addTab(self._google_tab(), "Google Calendar 연동")
+        self.google_tab_index = self.tabs.addTab(self._google_tab(), "Google Calendar 연동")
         self.tabs.addTab(self._data_tab(), "데이터 및 백업")
         layout.addWidget(self.tabs)
 
@@ -84,7 +88,7 @@ class SettingsDialog(QDialog):
         form.addRow(self.widget_enabled)
         form.addRow(self.show_main)
         form.addRow(self.autostart)
-        form.addRow(_note("자동 실행은 직접 켠 경우에만 등록됩니다. (현재 사용자 레지스트리 Run 항목)"))
+        form.addRow(_note("자동 실행은 처음 실행할 때 한 번 켜집니다. 여기서 끄면 다시 켜지지 않습니다."))
         return w
 
     def _routine_tab(self) -> QWidget:
@@ -133,20 +137,52 @@ class SettingsDialog(QDialog):
     def _google_tab(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
+        self.gcal = getattr(self.controller, "gcal", None)
+        self._gcal_snapshot = None
         status = QGroupBox("연동 상태")
         sf = QFormLayout(status)
-        sf.addRow("연결 계정", QLabel("연결되지 않음"))
-        last = self.db.get_setting("gcal_last_sync_at") or "없음"
-        sf.addRow("마지막 동기화", QLabel(last))
-        btn_connect = QPushButton("Google 계정 연동")
-        btn_connect.clicked.connect(
-            lambda: QMessageBox.information(
-                self, "Google Calendar",
-                "Google Calendar 연동(OAuth 로그인, 캘린더 선택, 동기화)은 6단계에서 구현됩니다.\n"
-                "아래 필터 옵션은 지금 저장해 두면 연동 후 그대로 적용됩니다.",
-            )
+        self.lbl_gcal_account = QLabel("연결되지 않음")
+        self.lbl_gcal_status = QLabel("연동 안 됨")
+        for label in (self.lbl_gcal_account, self.lbl_gcal_status):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+        sf.addRow("연결 계정", self.lbl_gcal_account)
+        sf.addRow("상태", self.lbl_gcal_status)
+
+        self.gcal_help = _note(
+            "처음 한 번은 Google Cloud에서 만든 '데스크톱 앱' OAuth 클라이언트 JSON 파일이 필요합니다. "
+            '<a href="https://developers.google.com/workspace/calendar/api/quickstart/python">Google 설정 안내</a>'
+            " (자세한 순서는 README 참고)"
         )
-        sf.addRow("", btn_connect)
+        self.gcal_help.setOpenExternalLinks(True)
+        sf.addRow(self.gcal_help)
+        self.gcal_list = QListWidget()
+        self.gcal_list.setFixedHeight(96)
+        self.gcal_list.setStyleSheet(
+            "QListWidget::item { padding:3px; }"
+            "QListWidget::indicator { width:13px; height:13px; border:2px solid #8c959f; border-radius:3px; }"
+            "QListWidget::indicator:checked { background:#1f6feb; border-color:#1f6feb; }")
+        sf.addRow("가져올 캘린더", self.gcal_list)
+        self.lbl_gcal_list = sf.labelForField(self.gcal_list)
+
+        row = QHBoxLayout()
+        self.btn_gcal_client = QPushButton("OAuth 파일 선택")
+        self.btn_gcal_connect = QPushButton("Google 계정 연동")
+        self.btn_gcal_connect.setObjectName("primary")
+        self.btn_gcal_sync = QPushButton("지금 동기화")
+        self.btn_gcal_sync.setObjectName("primary")
+        self.btn_gcal_sync.setToolTip("현재 옵션을 저장하고 바로 동기화합니다.")
+        self.btn_gcal_disconnect = QPushButton("연동 해제")
+        self.btn_gcal_client.clicked.connect(self._gcal_pick_client)
+        self.btn_gcal_connect.clicked.connect(self._gcal_connect)
+        self.btn_gcal_sync.clicked.connect(lambda: self._save_google(then_sync=True))
+        self.btn_gcal_disconnect.clicked.connect(self._gcal_disconnect)
+        for btn in (self.btn_gcal_client, self.btn_gcal_connect, self.btn_gcal_sync, self.btn_gcal_disconnect):
+            btn.setAutoDefault(False)
+            btn.setEnabled(self.gcal is not None)
+            row.addWidget(btn)
+        row.addStretch(1)
+        sf.addRow(row)
         v.addWidget(status)
 
         opts = QGroupBox("가져오기 옵션")
@@ -157,20 +193,122 @@ class SettingsDialog(QDialog):
         self.only_accepted.setChecked(self.db.get_bool("gcal_only_accepted"))
         self.show_all_day = QCheckBox("종일 일정 표시")
         self.show_all_day.setChecked(self.db.get_bool("gcal_show_all_day"))
-        self.auto_sync = QCheckBox("자동 동기화")
+        self.auto_sync = QCheckBox("자동 동기화 주기")
         self.auto_sync.setChecked(self.db.get_bool("gcal_auto_sync"))
         self.interval = QSpinBox()
         self.interval.setRange(1, 120)
         self.interval.setSuffix(" 분")
         self.interval.setValue(self.db.get_int("gcal_sync_interval_minutes", 5))
+        self.only_mine.setToolTip("참석자가 지정된 일정 중 내가 빠진 일정을 제외합니다.\n"
+                                  "참석자가 없는 일정은 선택한 캘린더에서 모두 가져옵니다.")
+        self.show_all_day.setToolTip("종일 일정은 시간표 위에 표시만 하고 업무 시간을 막지 않습니다.")
         of.addRow(self.only_mine)
         of.addRow(self.only_accepted)
         of.addRow(self.show_all_day)
-        of.addRow(self.auto_sync)
-        of.addRow("동기화 주기", self.interval)
+        auto_row = QHBoxLayout()
+        auto_row.addWidget(self.auto_sync)
+        auto_row.addWidget(self.interval)
+        auto_row.addStretch(1)
+        self.auto_sync.toggled.connect(self.interval.setEnabled)
+        self.interval.setEnabled(self.auto_sync.isChecked())
+        of.addRow(auto_row)
+        of.addRow(_note("참석자 필터는 참석자가 지정된 일정에만 적용됩니다. 일정은 읽기만 하며 원본은 바꾸지 않습니다."))
         v.addWidget(opts)
         v.addStretch(1)
+        if self.gcal is not None:
+            self.gcal.state_changed.connect(self._refresh_google)
+            self._refresh_google()
         return w
+
+    def _checked_calendars(self) -> list[str]:
+        items = (self.gcal_list.item(i) for i in range(self.gcal_list.count()))
+        return [it.data(Qt.ItemDataRole.UserRole) for it in items if it.checkState() == Qt.CheckState.Checked]
+
+    def _refresh_google(self) -> None:
+        g = self.gcal
+        sync = g.sync
+        connected, relogin, busy = g.connected(), sync.needs_login, g.busy
+        has_client = g.store.client_config() is not None
+        self.lbl_gcal_account.setText((sync.account() or "연결됨") if connected else "연결되지 않음")
+        self.lbl_gcal_status.setText(g.status_line(detail=True))
+        self.lbl_gcal_status.setStyleSheet(f"color:{WARN};" if g.has_error() else "")
+        self.gcal_help.setVisible(not connected and not has_client)
+        self.gcal_list.setVisible(connected)
+        self.lbl_gcal_list.setVisible(connected)
+        self.gcal_list.setEnabled(busy != "connect")
+
+        self.btn_gcal_client.setText("OAuth 파일 변경" if has_client else "OAuth 파일 선택")
+        self.btn_gcal_client.setVisible(not connected)
+        self.btn_gcal_client.setEnabled(not busy)
+        self.btn_gcal_connect.setVisible(not connected or relogin or busy == "connect")
+        self.btn_gcal_connect.setText(
+            "로그인 취소" if busy == "connect" else "다시 로그인" if connected else "Google 계정 연동")
+        self.btn_gcal_connect.setEnabled(busy in (None, "connect"))
+        self.btn_gcal_sync.setVisible(connected and not relogin)
+        self.btn_gcal_sync.setEnabled(not busy)
+        self.btn_gcal_disconnect.setVisible(connected)
+        self.btn_gcal_disconnect.setEnabled(not busy)
+
+        # 저장 전에 바꾼 체크가 자동 동기화 때 풀리지 않도록, 데이터가 달라졌을 때만 다시 채운다.
+        snapshot = (sync.calendars(), sync.selected())
+        if snapshot != self._gcal_snapshot:
+            self._gcal_snapshot = snapshot
+            self.gcal_list.clear()
+            calendars, selected = snapshot
+            for cal in calendars:
+                item = QListWidgetItem(cal["name"] + (" (기본)" if cal.get("primary") else ""))
+                item.setData(Qt.ItemDataRole.UserRole, cal["id"])
+                item.setToolTip(cal["id"])
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if cal["id"] in selected else Qt.CheckState.Unchecked)
+                self.gcal_list.addItem(item)
+
+    def _gcal_pick_client(self) -> bool:
+        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        path, _ = QFileDialog.getOpenFileName(self, "OAuth 클라이언트 JSON 선택", folder, "JSON 파일 (*.json)")
+        if not path:
+            return False
+        ok = self.controller.run(self, lambda: self.gcal.store.import_client(path) or True)
+        self._refresh_google()
+        return bool(ok)
+
+    def _gcal_connect(self) -> None:
+        if self.gcal.busy == "connect":
+            self.gcal.cancel_login()
+            return
+        if self.gcal.store.client_config() is None and not self._gcal_pick_client():
+            return
+        if self._save_google():
+            self.gcal.connect_account()
+
+    def _gcal_disconnect(self) -> None:
+        if QMessageBox.question(
+            self, "Google Calendar",
+            "Google 계정 연동을 해제할까요?\n\n이 PC의 로그인 정보를 지우고, 오늘 가져온 미완료 일정을 시간표에서 뺍니다.\n"
+            "완료·진행 중으로 기록한 일정은 남고, Google Calendar 원본은 바뀌지 않습니다.",
+        ) == QMessageBox.StandardButton.Yes:
+            self.controller.run(self, self.gcal.disconnect_account)
+
+    def _save_google(self, then_sync: bool = False) -> bool:
+        try:
+            self.db.set_setting("gcal_only_my_events", self.only_mine.isChecked())
+            self.db.set_setting("gcal_only_accepted", self.only_accepted.isChecked())
+            self.db.set_setting("gcal_show_all_day", self.show_all_day.isChecked())
+            self.db.set_setting("gcal_auto_sync", self.auto_sync.isChecked())
+            self.db.set_setting("gcal_sync_interval_minutes", self.interval.value())
+            if self.gcal is None:
+                return True
+            changed = False
+            if self.gcal.connected() and self.gcal_list.count():
+                chosen = self._checked_calendars()
+                changed = set(chosen) != set(self.gcal.sync.selected())
+                if changed:
+                    self.gcal.sync.set_selected(chosen)
+        except DatabaseError as exc:
+            QMessageBox.warning(self, "설정", str(exc))
+            return False
+        self.gcal.settings_applied(changed, then_sync=then_sync)
+        return True
 
     def _data_tab(self) -> QWidget:
         w = QWidget()
@@ -285,13 +423,10 @@ class SettingsDialog(QDialog):
             self.db.set_setting("widget_enabled", self.widget_enabled.isChecked())
             self.db.set_setting("show_main_on_start", self.show_main.isChecked())
             self.db.set_setting("notifications_enabled", self.notifications.isChecked())
-            self.db.set_setting("gcal_only_my_events", self.only_mine.isChecked())
-            self.db.set_setting("gcal_only_accepted", self.only_accepted.isChecked())
-            self.db.set_setting("gcal_show_all_day", self.show_all_day.isChecked())
-            self.db.set_setting("gcal_auto_sync", self.auto_sync.isChecked())
-            self.db.set_setting("gcal_sync_interval_minutes", self.interval.value())
         except DatabaseError as exc:
             QMessageBox.warning(self, "설정", str(exc))
+            return
+        if not self._save_google():
             return
         want = self.autostart.isChecked()
         if want != autostart.is_enabled():

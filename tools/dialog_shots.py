@@ -45,7 +45,7 @@ def main() -> int:
         widget.hide()
 
     save(RoutineSettingsDialog(manager), "10_routine_settings.png")
-    settings = SettingsDialog(db, manager)
+    settings = SettingsDialog(db, manager, controller=c)
     save(settings, "11_settings_general.png")
     settings.tabs.setCurrentIndex(3)
     save(settings, "12_settings_google.png")

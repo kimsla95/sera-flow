@@ -107,6 +107,20 @@ def test_meeting_hide_removes_popups(ui):
     assert c.widget.isVisible()
 
 
+def test_hover_does_not_open_timeline(ui, qapp):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QEnterEvent
+
+    c, _, _ = ui
+    point = QPointF(5, 5)
+    qapp.sendEvent(c.widget, QEnterEvent(point, point, point))
+    qapp.processEvents()
+    assert not c.popup.isVisible()
+    assert c.widget.width() == 260
+    c.show_schedule()
+    assert c.popup.isVisible()
+
+
 def test_buttons_before_clock_in(ui):
     c, _, _ = ui
     w = c.main_window

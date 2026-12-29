@@ -44,6 +44,7 @@ class TrayManager:
         working = clocked_in and not s.clock_out
         self.act_in.setEnabled(not working)
         self.act_out.setEnabled(working)
+        self.act_meeting.setChecked(self.controller.meeting_hidden())
 
     def show_message(self, title: str, text: str) -> None:
         if self.icon.isVisible():

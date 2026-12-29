@@ -1,7 +1,6 @@
 """항상 위에 표시되는 작은 데스크톱 위젯.
 
 - 왼쪽 드래그: 이동 (위치는 설정에 저장)
-- 마우스 올리기: 오늘의 시간대별 업무 목록 팝업
 - 오른쪽 클릭: 전체 업무 화면 열기
 - ≡ 버튼: 메뉴 (전체 업무 화면, 출근/퇴근, 오늘의 일정, 설정, 위치 초기화, 종료)
 """
@@ -16,7 +15,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QToolButton, Q
 from app.styles import ACCENT, WARN
 
 log = logging.getLogger(__name__)
-WIDTH = 360
+WIDTH = 260
 
 STATE_COLORS = {
     "working": ACCENT,
@@ -47,37 +46,38 @@ class FloatingWidget(QWidget):
         self.frame.setObjectName("widgetFrame")
         outer.addWidget(self.frame)
         layout = QVBoxLayout(self.frame)
-        layout.setContentsMargins(12, 8, 8, 10)
-        layout.setSpacing(2)
+        layout.setContentsMargins(10, 4, 4, 6)
+        layout.setSpacing(0)
 
         top = QHBoxLayout()
+        top.setSpacing(4)
         self.lbl_clock = QLabel()
-        self.lbl_clock.setStyleSheet("font-size:10.5pt; font-weight:bold; color:#1b1f24;")
+        self.lbl_clock.setStyleSheet("font-size:9pt; font-weight:bold; color:#1b1f24;")
         top.addWidget(self.lbl_clock)
         top.addStretch(1)
         self.lbl_badges = QLabel()
-        self.lbl_badges.setStyleSheet(f"color:{WARN}; font-size:9pt; font-weight:bold;")
+        self.lbl_badges.setStyleSheet(f"color:{WARN}; font-size:8pt; font-weight:bold;")
         top.addWidget(self.lbl_badges)
         self.btn_menu = QToolButton()
         self.btn_menu.setText("≡")
         self.btn_menu.setToolTip("메뉴")
         self.btn_menu.setAutoRaise(True)
-        self.btn_menu.setStyleSheet("font-size:12pt; padding:0 4px;")
+        self.btn_menu.setStyleSheet("font-size:10pt; padding:0 3px;")
         self.btn_menu.clicked.connect(self._show_menu)
         top.addWidget(self.btn_menu)
         layout.addLayout(top)
 
         self.lbl_headline = QLabel()
-        self.lbl_headline.setStyleSheet("color:#57606a; font-size:9pt;")
+        self.lbl_headline.setStyleSheet("color:#57606a; font-size:8pt;")
         layout.addWidget(self.lbl_headline)
         self.lbl_title = QLabel()
         self.lbl_title.setWordWrap(True)
         layout.addWidget(self.lbl_title)
         self.lbl_detail = QLabel()
         self.lbl_detail.setWordWrap(True)
-        self.lbl_detail.setStyleSheet("color:#57606a; font-size:9pt;")
+        self.lbl_detail.setStyleSheet("color:#57606a; font-size:8pt;")
         layout.addWidget(self.lbl_detail)
-        self.setToolTip("마우스를 올리면 오늘 일정, 오른쪽 클릭하면 전체 업무 화면")
+        self.setToolTip("오른쪽 클릭하면 전체 업무 화면, ≡ 메뉴에서 오늘의 일정 보기")
 
         self.menu = QMenu(self)
         self.act_main = self.menu.addAction("전체 업무 화면 열기", controller.show_main)
@@ -117,12 +117,12 @@ class FloatingWidget(QWidget):
             f"#widgetFrame {{ background:#ffffff; border:1px solid #9aa4ae; border-left:5px solid {color};"
             " border-radius:8px; }"
         )
-        size = "14pt" if state == "working" else "12pt"
+        size = "11pt" if state == "working" else "10pt"
         self.lbl_title.setStyleSheet(f"font-size:{size}; font-weight:bold; color:#1b1f24;")
 
     def _tick(self) -> None:
         now = self.controller.manager.now()
-        self.lbl_clock.setText(f"현재 시각 {now:%H:%M:%S}")
+        self.lbl_clock.setText(f"{now:%H:%M:%S}")
         self._seconds += 1
         if self._seconds % 15 == 0:
             self.refresh()
@@ -187,15 +187,6 @@ class FloatingWidget(QWidget):
                 self.ensure_on_screen()
                 self.save_position()
         event.accept()
-
-    def enterEvent(self, event) -> None:  # noqa: N802
-        if not self.controller.meeting_hidden():
-            self.popup.show_for(self)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:  # noqa: N802
-        self.popup.schedule_hide()
-        super().leaveEvent(event)
 
     def moveEvent(self, event) -> None:  # noqa: N802
         if self.popup.isVisible():

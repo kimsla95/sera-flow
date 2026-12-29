@@ -17,6 +17,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
         r"\1***",
     ),
     (re.compile(r"(?i)(bearer\s+)[0-9A-Za-z\-_\.]+"), r"\1***"),
+    (re.compile(r"\b([A-Za-z0-9._+-])[A-Za-z0-9._+-]*%40([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", re.I), r"\1***%40\2"),
     (re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b"), r"\1***@\2"),
 ]
 
@@ -57,6 +58,8 @@ def setup_logging(log_dir: Path, level: int = logging.INFO) -> Path:
     log_file = log_dir / "SERA Flow.log"
     root = logging.getLogger()
     root.setLevel(level)
+    for noisy in ("google_auth_oauthlib", "requests_oauthlib", "oauthlib", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.CRITICAL)
     for handler in list(root.handlers):
         if getattr(handler, "_workflow8", False):
             root.removeHandler(handler)

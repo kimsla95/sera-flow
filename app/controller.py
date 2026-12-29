@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from app import APP_NAME
 from app.dialogs import ClockInEditDialog, TaskDialog, UnassignedDialog
+from app.gcal_service import GoogleCalendarService
+from app.google_auth import GoogleCalendarError
 from app.report_exporter import ReportError, build_report, default_filename, write_report
 from app.task_manager import AlreadyClockedIn, TaskError, TaskManager
 from app.timeutil import fmt_hm
@@ -42,6 +44,27 @@ class AppController(QObject):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
         self._timer.start(30_000)
+        self.gcal = GoogleCalendarService(manager, self)
+        self.gcal.data_changed.connect(self.changed.emit)
+        self.gcal.failed.connect(self._on_gcal_failed)
+
+    def _on_gcal_failed(self, message: str, manual: bool) -> None:
+        dialog = self._settings_dialog
+        parent = dialog if dialog is not None and dialog.isVisible() else self._parent(None)
+        if manual:
+            QMessageBox.warning(parent, "Google Calendar", message)
+        elif self.tray is not None:
+            self.tray.show_message("Google Calendar", message + " (설정 → Google Calendar 연동)")
+
+    def gcal_action(self, parent: QWidget | None = None) -> None:
+        """전체 화면의 버튼: 연동되어 있으면 동기화, 아니면 연동 설정을 연다."""
+        if self.gcal.connected() and not self.gcal.sync.needs_login:
+            self.gcal.sync_now(manual=True)
+            return
+        self.open_settings(parent)
+        dlg = self._settings_dialog
+        if dlg is not None:
+            dlg.tabs.setCurrentIndex(dlg.google_tab_index)  # type: ignore[attr-defined]
 
     # ------------------------------------------------------------ 공통
     def _on_tick(self) -> None:
@@ -49,6 +72,8 @@ class AppController(QObject):
         if today != self._last_day:
             self._last_day = today
             self.changed.emit()
+            self.gcal.day_changed()
+        self.gcal.poll()
         self.tick.emit()
 
     def _parent(self, parent: QWidget | None) -> QWidget | None:
@@ -61,7 +86,7 @@ class AppController(QObject):
     def run(self, parent: QWidget | None, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         try:
             return fn(*args, **kwargs)
-        except (TaskError, ReportError, DatabaseError) as exc:
+        except (TaskError, ReportError, DatabaseError, GoogleCalendarError) as exc:
             QMessageBox.warning(self._parent(parent), APP_NAME, str(exc))
         except Exception:
             log.exception("처리 중 오류: %s", getattr(fn, "__name__", fn))
@@ -227,7 +252,11 @@ class AppController(QObject):
             "업무 삭제",
             f"'{task.name}' 업무를 삭제할까요?\n"
             "이 날짜의 목록에서만 빠지고 수행 기록은 남습니다.\n"
-            "반복 루틴은 삭제되지 않으며, 같은 날 다시 만들어지지 않습니다.",
+            + (
+                "Google Calendar의 원본 일정은 삭제되지 않으며, 다음 동기화 때도 다시 나타나지 않습니다."
+                if task.source == "google_calendar"
+                else "반복 루틴은 삭제되지 않으며, 같은 날 다시 만들어지지 않습니다."
+            ),
         ) != QMessageBox.StandardButton.Yes:
             return
         if self.run(parent, self.manager.remove_from_day, task_id) is not None:
@@ -349,7 +378,7 @@ class AppController(QObject):
         if self.popup is not None and not self.popup.pinned:
             self.popup.hide()
         self.main_window.refresh()
-        self._raise(self.main_window)
+        self.main_window.show_fitted()
 
     def show_schedule(self) -> None:
         if self.meeting_hidden():
@@ -387,6 +416,7 @@ class AppController(QObject):
 
     def quit(self) -> None:
         self.quitting = True
+        self.gcal.shutdown()
         if self.memos is not None:
             self.memos.save_all()
         if self.widget is not None:
