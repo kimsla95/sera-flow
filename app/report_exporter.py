@@ -37,12 +37,12 @@ def month_range(d: date) -> tuple[date, date]:
 
 def default_filename(kind: str, d: date) -> str:
     if kind == "daily":
-        return f"SERA Flow_일일업무_{d:%Y%m%d}.txt"
+        return f"Workflow by sera_일일업무_{d:%Y%m%d}.txt"
     if kind == "weekly":
         iso = d.isocalendar()
-        return f"SERA Flow_주간업무_{iso.year}-W{iso.week:02d}.txt"
+        return f"Workflow by sera_주간업무_{iso.year}-W{iso.week:02d}.txt"
     if kind == "monthly":
-        return f"SERA Flow_월간업무_{d:%Y-%m}.txt"
+        return f"Workflow by sera_월간업무_{d:%Y-%m}.txt"
     raise ValueError(kind)
 
 
@@ -143,7 +143,7 @@ def build_report(manager: TaskManager, kind: str, ref: date) -> str:
         by_day[t.work_date].append(t)
 
     period = _day_label(start) if start == end else f"{_day_label(start)} ~ {_day_label(end)}"
-    out = [LINE, f"SERA Flow {title}", f"기간: {period}", f"생성: {now_kst():%Y-%m-%d %H:%M} (Asia/Seoul)", LINE, ""]
+    out = [LINE, f"Workflow by sera {title}", f"기간: {period}", f"생성: {now_kst():%Y-%m-%d %H:%M} (Asia/Seoul)", LINE, ""]
 
     done_n = sum(1 for t in tasks if t.done)
     unassigned_n = sum(1 for t in tasks if t.status == "unassigned")

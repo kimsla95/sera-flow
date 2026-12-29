@@ -1,4 +1,4 @@
-# SERA Flow
+# Workflow by sera
 
 출근 시각을 기준으로 하루 8시간(점심 포함) 업무 시간표를 자동 생성하고, 회의·긴급 업무를 반영해 업무를 재배치하며, 최상단 위젯과 체크리스트로 업무 수행을 관리하는 Windows 데스크톱 프로그램입니다.
 
@@ -7,9 +7,9 @@
 
 ## 다운로드
 
-Python을 설치하지 않고 쓰려면 [v0.2.0 릴리스](https://github.com/kimsla95/sera-flow/releases/tag/v0.2.0)에서 `SERA-Flow-0.2.0-windows.zip`을 받아 압축을 풉니다. 풀린 폴더의 `SERA Flow.exe`를 실행합니다. 실행 파일만 따로 옮기면 동작하지 않습니다.
+Python을 설치하지 않고 쓰려면 [v0.3.0 릴리스](https://github.com/kimsla95/sera-flow/releases/tag/v0.3.0)에서 `Workflow-by-sera-0.3.0-windows.zip`을 받아 압축을 풉니다. 풀린 폴더의 `Workflow by sera.exe`를 실행합니다. 이전 이름 `SERA Flow`로 쓰던 기록은 처음 실행할 때 새 위치로 옮깁니다. 실행 파일만 따로 옮기면 동작하지 않습니다. 이전에 쓰던 `SERA Flow`가 켜져 있으면 먼저 종료하세요.
 
-각 사람의 출근 기록, 메모, 프로젝트는 그 PC의 `%LOCALAPPDATA%\SERA Flow`에 따로 저장됩니다.
+각 사람의 출근 기록, 메모, 프로젝트는 그 PC의 `%LOCALAPPDATA%\Workflow by sera`에 따로 저장됩니다. 예전 `%LOCALAPPDATA%\SERA Flow` 폴더가 있으면 처음 실행할 때 이 위치로 옮깁니다.
 
 처음 실행하면 Windows 로그인 시 자동 실행이 켜집니다. 설정 → 일반 설정에서 끌 수 있습니다.
 
@@ -21,7 +21,7 @@ Python을 설치하지 않고 쓰려면 [v0.2.0 릴리스](https://github.com/ki
 ## 설치 및 실행 (소스)
 
 ```powershell
-cd "SERA Flow"
+cd "Workflow by sera"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
@@ -116,8 +116,8 @@ Google Calendar의 오늘 일정을 읽어 시간표에 반영합니다. 읽기 
 - 동기화 상태 아래에 오늘 가져온 일정 수와 필터로 제외된 일정 수가 나옵니다. 제외 사유는 설정 화면이나 상태 문구의 툴팁에서 확인합니다.
 - 거절한 일정, 취소된 일정, 근무 위치, 생일 일정은 가져오지 않습니다.
 - 자동 동기화 주기는 기본 5분입니다. 전체 화면의 `캘린더 동기화`로 바로 가져올 수 있습니다. 네트워크 오류가 나면 마지막으로 받은 일정을 유지합니다.
-- 업무명, 시간, 설명은 Google Calendar에서만 바꿀 수 있습니다. 완료 처리, 메모, 수행 기록은 SERA Flow에만 남습니다.
-- Google에서 삭제된 일정은 시간표에서 빠지지만, 완료·진행 중인 일정은 기록으로 남습니다. SERA Flow에서 지운 일정은 다시 가져오지 않습니다.
+- 업무명, 시간, 설명은 Google Calendar에서만 바꿀 수 있습니다. 완료 처리, 메모, 수행 기록은 이 프로그램에만 남습니다.
+- Google에서 삭제된 일정은 시간표에서 빠지지만, 완료·진행 중인 일정은 기록으로 남습니다. 이 프로그램에서 지운 일정은 다시 가져오지 않습니다.
 - 로그인 토큰은 Windows 사용자 계정 키(DPAPI)로 암호화해 저장합니다. `연동 해제`를 누르면 이 PC의 토큰과 오늘 가져온 미완료 일정을 지웁니다. Google 쪽 권한은 [Google 계정 연결 관리](https://myaccount.google.com/connections)에서 해제할 수 있습니다.
 
 ## 테스트
@@ -136,12 +136,12 @@ pytest는 임시 폴더를 사용하므로 실제 사용자 데이터에 영향�
 
 | 항목 | 위치 |
 | --- | --- |
-| 데이터베이스 | `%LOCALAPPDATA%\SERA Flow\SERA Flow.db` |
-| 로그 | `%LOCALAPPDATA%\SERA Flow\logs\SERA Flow.log` |
-| 마이그레이션 전 자동 백업 / 수동 백업 | `%LOCALAPPDATA%\SERA Flow\backups\` |
-| Google 인증 파일 | `%LOCALAPPDATA%\SERA Flow\auth\` |
+| 데이터베이스 | `%LOCALAPPDATA%\Workflow by sera\Workflow by sera.db` |
+| 로그 | `%LOCALAPPDATA%\Workflow by sera\logs\Workflow by sera.log` |
+| 마이그레이션 전 자동 백업 / 수동 백업 | `%LOCALAPPDATA%\Workflow by sera\backups\` |
+| Google 인증 파일 | `%LOCALAPPDATA%\Workflow by sera\auth\` |
 
-EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이터를 저장하지 않습니다. 환경변수 `WORKFLOW8_DATA_DIR` 로 위치를 바꿀 수 있습니다. 중복 실행을 막기 위해 같은 폴더에 `SERA Flow.lock` 파일을 사용합니다.
+EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이터를 저장하지 않습니다. 환경변수 `WORKFLOW8_DATA_DIR` 로 위치를 바꿀 수 있습니다. 중복 실행을 막기 위해 같은 폴더에 `Workflow by sera.lock` 파일을 사용합니다.
 
 ## 데이터베이스와 시간 규칙
 
@@ -152,7 +152,7 @@ EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이
 
 ## 보고서
 
-일일/주간/월간 TXT(UTF-8) 보고서는 설정 → 데이터 및 백업의 `업무 기록 내보내기`에서 저장합니다. 기준 날짜를 이전 날·주·월로 옮길 수 있습니다. 파일명 예시는 `SERA Flow_일일업무_20261021.txt`, `SERA Flow_주간업무_2026-W43.txt`, `SERA Flow_월간업무_2026-10.txt` 입니다.
+일일/주간/월간 TXT(UTF-8) 보고서는 설정 → 데이터 및 백업의 `업무 기록 내보내기`에서 저장합니다. 기준 날짜를 이전 날·주·월로 옮길 수 있습니다. 파일명 예시는 `Workflow by sera_일일업무_20261021.txt`, `Workflow by sera_주간업무_2026-W43.txt`, `Workflow by sera_월간업무_2026-10.txt` 입니다.
 - 완료 처리하지 않은 업무는 완료로 표시하지 않습니다.
 - 실제 시작/종료 기록이 없으면 소요시간을 `기록 없음`으로 표시합니다.
 - 기록이 없는 날짜는 `업무 기록 없음`으로 표시합니다.
@@ -167,7 +167,7 @@ EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이
 ## 프로젝트 구조
 
 ```
-SERA Flow/
+Workflow by sera/
   main.py                       진입점 (단일 실행, 위젯/트레이/메인 창 구성)
   app/
     controller.py               공통 동작 (메인 창·위젯·팝업·트레이가 공유)

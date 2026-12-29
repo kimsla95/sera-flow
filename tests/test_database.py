@@ -1,5 +1,6 @@
 import shutil
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -179,7 +180,46 @@ def test_default_paths_use_data_dir(isolated_data_dir):
     from app import paths
 
     assert paths.db_path().parent == isolated_data_dir
+    assert paths.db_path().name == "Workflow by sera.db"
     assert paths.auth_dir().parent == isolated_data_dir
+
+
+def test_legacy_data_folder_is_moved(tmp_path, monkeypatch):
+    from app import paths
+
+    monkeypatch.delenv("WORKFLOW8_DATA_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    paths._resolved_data_dir = None
+    legacy = tmp_path / "SERA Flow"
+    (legacy / "logs").mkdir(parents=True)
+    (legacy / "SERA Flow.db").write_bytes(b"db")
+    (legacy / "logs" / "SERA Flow.log").write_text("old", encoding="utf-8")
+    (legacy / "backups").mkdir()
+    (legacy / "backups" / "SERA Flow_20261229_v8.db").write_bytes(b"bak")
+    assert paths.db_path() == tmp_path / "Workflow by sera" / "Workflow by sera.db"
+    assert paths.db_path().read_bytes() == b"db"
+    assert (tmp_path / "Workflow by sera" / "logs" / "Workflow by sera.log").read_text(encoding="utf-8") == "old"
+    assert (tmp_path / "Workflow by sera" / "backups" / "Workflow by sera_20261229_v8.db").read_bytes() == b"bak"
+    assert not legacy.exists()
+
+
+def test_legacy_data_used_when_move_fails(tmp_path, monkeypatch):
+    from app import paths
+
+    monkeypatch.delenv("WORKFLOW8_DATA_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    paths._resolved_data_dir = None
+    legacy = tmp_path / "SERA Flow"
+    legacy.mkdir()
+    (legacy / "SERA Flow.db").write_bytes(b"db")
+
+    def fail_rename(self, target):
+        raise OSError("locked")
+
+    monkeypatch.setattr(Path, "rename", fail_rename)
+    assert paths.db_path() == legacy / "SERA Flow.db"
+    assert paths.db_path().read_bytes() == b"db"
+    assert not (tmp_path / "Workflow by sera" / "Workflow by sera.db").exists()
 
 
 def test_log_masking():

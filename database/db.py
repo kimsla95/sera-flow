@@ -228,10 +228,12 @@ class Database:
         target_dir = self._backups_dir or paths.backups_dir()
         target_dir.mkdir(parents=True, exist_ok=True)
         stamp = now_kst().strftime("%Y%m%d_%H%M%S")
-        target = target_dir / f"SERA Flow_{stamp}_{reason}.db"
+        from app import APP_ID
+
+        target = target_dir / f"{APP_ID}_{stamp}_{reason}.db"
         n = 1
         while target.exists():
-            target = target_dir / f"SERA Flow_{stamp}_{reason}_{n}.db"
+            target = target_dir / f"{APP_ID}_{stamp}_{reason}_{n}.db"
             n += 1
         dest = sqlite3.connect(target)
         try:

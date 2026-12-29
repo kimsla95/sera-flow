@@ -154,9 +154,9 @@ class AuthStore:
 
 # ------------------------------------------------------------ 로그인
 _PAGE = (
-    "<!doctype html><html lang='ko'><meta charset='utf-8'><title>SERA Flow</title>"
+    "<!doctype html><html lang='ko'><meta charset='utf-8'><title>Workflow by sera</title>"
     "<body style='font-family:sans-serif;text-align:center;margin-top:20vh'>"
-    "<h2>{0}</h2><p>이 창을 닫고 SERA Flow로 돌아가세요.</p></body></html>"
+    "<h2>{0}</h2><p>이 창을 닫고 Workflow by sera로 돌아가세요.</p></body></html>"
 )
 
 

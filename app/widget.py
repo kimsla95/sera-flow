@@ -33,7 +33,7 @@ class FloatingWidget(QWidget):
         self.popup = popup
         self._drag_offset: QPoint | None = None
         self._dragged = False
-        self.setWindowTitle("SERA Flow 위젯")
+        self.setWindowTitle("Workflow by sera 위젯")
         self.setWindowFlags(
             Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         )

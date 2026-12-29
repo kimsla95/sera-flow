@@ -12,7 +12,8 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE_NAME = "SERA Flow"
+VALUE_NAME = "Workflow by sera"
+LEGACY_VALUE_NAME = "SERA Flow"
 
 
 def launch_command() -> str:
@@ -24,20 +25,24 @@ def launch_command() -> str:
     return f'"{pythonw if pythonw.exists() else exe}" "{main}"'
 
 
-def registered_command() -> str | None:
-    if sys.platform != "win32":
-        return None
+def _read_run_value(name: str) -> str | None:
     import winreg
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            value, _ = winreg.QueryValueEx(key, VALUE_NAME)
+            value, _ = winreg.QueryValueEx(key, name)
             return str(value)
     except FileNotFoundError:
         return None
     except OSError:
         log.exception("자동 실행 상태 확인 실패")
         return None
+
+
+def registered_command() -> str | None:
+    if sys.platform != "win32":
+        return None
+    return _read_run_value(VALUE_NAME) or _read_run_value(LEGACY_VALUE_NAME)
 
 
 def is_enabled() -> bool:
@@ -53,7 +58,9 @@ def apply_default(db) -> None:
             set_enabled(True)
             db.set_setting("autostart_enabled", True)
             db.set_setting("autostart_default_applied", True)
-        elif db.get_bool("autostart_enabled") and registered_command() != launch_command():
+        elif db.get_bool("autostart_enabled") and (
+            registered_command() != launch_command() or _read_run_value(VALUE_NAME) is None
+        ):
             set_enabled(True)
     except Exception:
         log.exception("자동 실행 기본값 적용 실패")
@@ -67,9 +74,9 @@ def set_enabled(enabled: bool) -> None:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if enabled:
             winreg.SetValueEx(key, VALUE_NAME, 0, winreg.REG_SZ, launch_command())
-        else:
+        for name in (VALUE_NAME, LEGACY_VALUE_NAME) if not enabled else (LEGACY_VALUE_NAME,):
             try:
-                winreg.DeleteValue(key, VALUE_NAME)
+                winreg.DeleteValue(key, name)
             except FileNotFoundError:
                 pass
     log.info("자동 실행 %s", "등록" if enabled else "해제")

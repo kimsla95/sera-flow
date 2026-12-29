@@ -1,4 +1,4 @@
-"""SERA Flow 진입점.
+"""Workflow by sera 진입점.
 
 실행 시 최상단 위젯을 기본으로 표시하고, 전체 업무 화면은 숨긴 상태로 시작한다.
 """
@@ -33,7 +33,7 @@ def main() -> int:
 
     instance = SingleInstance()
     if not instance.try_acquire():
-        log.info("이미 실행 중인 SERA Flow에 표시 요청 후 종료")
+        log.info("이미 실행 중인 %s에 표시 요청 후 종료", APP_NAME)
         return 0
 
     from app.icons import app_icon
