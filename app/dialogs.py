@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.task_manager import GOOGLE_OWNED_FIELDS, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS, TaskView
+from app.task_manager import ALL_DAY_EDITABLE, GOOGLE_OWNED_FIELDS, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS, TaskView
 from app.timeutil import KST, fmt_hm, now_kst
 
 
@@ -97,6 +97,7 @@ class TaskDialog(QDialog):
         self.mode = mode
         self.task = task
         self.from_google = mode == "edit" and task is not None and task.source == "google_calendar"
+        self.all_day = self.from_google and task.category == "all_day"
         self.remove_requested = False
         self.setWindowTitle({"add": "업무 추가", "urgent": "긴급 업무 추가", "edit": "업무 수정"}[mode])
         self.setMinimumWidth(480)
@@ -114,7 +115,7 @@ class TaskDialog(QDialog):
         if task and task.memo:
             self.memo.setPlainText(task.memo)
         form.addRow("업무명 *", self.name)
-        if not self.from_google:
+        if not self.from_google or self.all_day:
             form.addRow("예상 소요시간 *", self.minutes)
         form.addRow("우선순위", self.priority)
 
@@ -173,7 +174,11 @@ class TaskDialog(QDialog):
             )
             info.setStyleSheet("color:#57606a;")
             if self.from_google:
-                info.setText(f"출처: Google Calendar · 예정: {task.time_range}\n업무명, 시간, 설명은 Google Calendar에서 수정하세요.")
+                info.setText(
+                    f"출처: Google Calendar · 예정: {task.time_range}\n"
+                    + ("업무명과 설명은 Google Calendar에서 수정하세요. 시간은 여유 시간에 배치되며 직접 고정할 수 있습니다."
+                       if self.all_day else "업무명, 시간, 설명은 Google Calendar에서 수정하세요.")
+                )
                 self.name.setReadOnly(True)
                 self.name.setStyleSheet("background:#f6f8fa; color:#57606a;")
                 self.description.setReadOnly(True)
@@ -181,7 +186,7 @@ class TaskDialog(QDialog):
                 self.status.removeItem(self.status.findData("unassigned"))
             form.addRow("", info)
             form.addRow("업무 상태", self.status)
-            if not self.from_google:
+            if not self.from_google or self.all_day:
                 form.addRow("예정 시작", self.planned)
                 form.addRow("", self.locked)
             form.addRow("실제 시작", self.actual_start)
@@ -277,12 +282,13 @@ class TaskDialog(QDialog):
             "delay_reason": self.delay_reason.text(),
             "is_time_locked": self.locked.isChecked(),
         }
-        if self.from_google:
-            return {k: val for k, val in fields.items() if k not in GOOGLE_OWNED_FIELDS}
-        planned = self.planned.value()
+        planned = self.planned.value() if (not self.from_google or self.all_day) else None
         if planned:
             fields["planned_start"] = planned
             fields["is_time_locked"] = True
+        if self.from_google:
+            keep = GOOGLE_OWNED_FIELDS - ALL_DAY_EDITABLE if self.all_day else GOOGLE_OWNED_FIELDS
+            return {k: val for k, val in fields.items() if k not in keep}
         return fields
 
 

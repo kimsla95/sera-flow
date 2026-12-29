@@ -156,12 +156,6 @@ class MainWindow(QMainWindow):
         self.table.itemDoubleClicked.connect(lambda item: self._edit_row(item.row()))
         self.table.itemSelectionChanged.connect(lambda: self._on_list_selected(self.table))
         self._active_list = self.table
-        self.lbl_all_day = QLabel()
-        self.lbl_all_day.setTextFormat(Qt.TextFormat.PlainText)
-        self.lbl_all_day.setWordWrap(True)
-        self.lbl_all_day.setStyleSheet(f"color:{MEETING}; font-weight:bold;")
-        self.lbl_all_day.hide()
-        layout.addWidget(self.lbl_all_day)
         layout.addWidget(self.table)
 
         self.lbl_empty = QLabel()
@@ -311,10 +305,6 @@ class MainWindow(QMainWindow):
         self.month_box.setTitle(self._period_title("이번 달 해야 할 일", month_start, month_end, month_tasks))
 
         self._refresh_gcal()
-        all_day = m.all_day_events(now.date())
-        self.lbl_all_day.setText("종일 일정: " + " · ".join(all_day) if all_day else "")
-        self.lbl_all_day.setVisible(bool(all_day))
-
         tasks = m.tasks()
         conflict_ids = m.conflict_ids()
         done_n = sum(1 for t in tasks if t.done)
@@ -369,7 +359,7 @@ class MainWindow(QMainWindow):
                     QTableWidgetItem(fmt_hm(t.start) if t.start else "-"),
                     QTableWidgetItem(fmt_hm(t.end) if t.end else "-"),
                     QTableWidgetItem(
-                        ("[회의] " if t.is_meeting else "")
+                        ("[종일] " if t.category == "all_day" else "[회의] " if t.is_meeting else "")
                         + ("[긴급] " if t.source == "urgent" else "")
                         + (f"[{t.routine_label}] " if t.routine_label else "")
                         + t.name

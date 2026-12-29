@@ -23,6 +23,7 @@ SOURCE = "google_calendar"
 FETCH_DAYS = 2  # 오늘과 내일. 자정이 지나면 다음 동기화 전에도 오늘 일정을 채운다.
 IGNORED_TYPES = {"workingLocation", "birthday"}
 KEEP_STATUSES = ("done", "in_progress")
+ALL_DAY_MINUTES = 30
 NEEDS_LOGIN = "reauth"
 OK = "ok"
 
@@ -388,59 +389,72 @@ class CalendarSync:
 
         summary = SyncSummary()
         conn.execute("DELETE FROM schedule_blocks WHERE source_type=? AND work_date=?", (SOURCE, wd))
-        for eid, row in sorted(all_day.items(), key=lambda kv: (kv[1]["start_date"], kv[1]["title"] or "")):
-            conn.execute(
-                """INSERT INTO schedule_blocks(work_date, title, start_time, end_time, block_type, source_type,
-                       external_event_id, is_all_day, is_active, created_at, updated_at)
-                   VALUES (?,?,?,?,'all_day',?,?,1,1,?,?)""",
-                (wd, row["title"] or "(제목 없음)", to_iso(day_start), to_iso(day_end), SOURCE, eid, iso, iso))
+        place_all_day = self.db.get_bool("gcal_show_all_day")
+        wanted = dict(timed)
+        if place_all_day:
+            wanted.update(all_day)
 
         existing = {
             r["external_event_id"]: r for r in conn.execute(
                 "SELECT * FROM tasks WHERE work_date=? AND source_type=? ORDER BY id", (wd, SOURCE))
         }
-        for eid, ev in timed.items():
+        for eid, ev in wanted.items():
+            if ev["is_all_day"]:
+                new = {
+                    "task_name": ev["title"] or "(제목 없음)",
+                    "description": ev["description"],
+                    "estimated_minutes": ALL_DAY_MINUTES,
+                    "category": "all_day",
+                    "is_time_locked": 0,
+                }
+                old = existing.get(eid)
+                if old is not None and (old["user_modified"] or old["is_time_locked"]):
+                    new = {k: new[k] for k in ("task_name", "description", "category")}
+                self._upsert_google_task(conn, summary, existing, eid, new, wd, iso)
+                continue
             start = max(from_iso(ev["start_time"]), day_start)  # type: ignore[type-var]
             end = min(from_iso(ev["end_time"]), day_end)  # type: ignore[type-var]
-            new = {
+            self._upsert_google_task(conn, summary, existing, eid, {
                 "task_name": ev["title"] or "(제목 없음)",
                 "description": ev["description"],
                 "planned_start": to_iso(start),
                 "planned_end": to_iso(end),
                 "estimated_minutes": max(1, int((end - start).total_seconds() // 60)),
                 "is_time_locked": 1,
-            }
-            old = existing.get(eid)
-            if old is None:
-                tid = conn.execute(
-                    f"""INSERT INTO tasks({', '.join(new)}, work_date, priority, status, source_type,
-                            external_event_id, sort_order, created_at, updated_at)
-                        VALUES ({', '.join('?' * len(new))}, ?, 2, 'planned', ?, ?, ?, ?, ?)""",
-                    (*new.values(), wd, SOURCE, eid, MANUAL_ORDER_BASE, iso, iso),
-                ).lastrowid
-                self.manager._log_task(conn, tid, "create", None, SOURCE)
-                summary.added += 1
-                continue
-            if old["status"] in KEEP_STATUSES or (old["is_removed"] and not old["sync_hidden"]):
-                continue
-            if old["sync_hidden"]:
-                new.update(is_removed=0, sync_hidden=0)
-            diff = {k: v for k, v in new.items() if old[k] != v}
-            if not diff:
-                continue
-            sets = ", ".join(f"{k}=?" for k in diff)
-            conn.execute(f"UPDATE tasks SET {sets}, updated_at=? WHERE id=?", (*diff.values(), iso, old["id"]))
-            for k, v in diff.items():
-                self.manager._log_task(conn, old["id"], f"gcal:{k}", old[k], v)
-            if old["sync_hidden"]:
-                summary.added += 1
-            else:
-                summary.updated += 1
+            }, wd, iso)
 
         for eid, old in existing.items():
-            if eid in timed or old["is_removed"] or old["status"] in KEEP_STATUSES:
+            if eid in wanted or old["is_removed"] or old["status"] in KEEP_STATUSES:
                 continue
             conn.execute("UPDATE tasks SET is_removed=1, sync_hidden=1, updated_at=? WHERE id=?", (iso, old["id"]))
             self.manager._log_task(conn, old["id"], "gcal:hide", old["status"], "removed")
             summary.removed += 1
         return summary
+
+    def _upsert_google_task(self, conn, summary, existing, eid, new, wd, iso) -> None:
+        old = existing.get(eid)
+        if old is None:
+            tid = conn.execute(
+                f"""INSERT INTO tasks({', '.join(new)}, work_date, priority, status, source_type,
+                        external_event_id, sort_order, created_at, updated_at)
+                    VALUES ({', '.join('?' * len(new))}, ?, 2, 'planned', ?, ?, ?, ?, ?)""",
+                (*new.values(), wd, SOURCE, eid, MANUAL_ORDER_BASE, iso, iso),
+            ).lastrowid
+            self.manager._log_task(conn, tid, "create", None, SOURCE)
+            summary.added += 1
+            return
+        if old["status"] in KEEP_STATUSES or (old["is_removed"] and not old["sync_hidden"]):
+            return
+        if old["sync_hidden"]:
+            new = {**new, "is_removed": 0, "sync_hidden": 0}
+        diff = {k: v for k, v in new.items() if old[k] != v}
+        if not diff:
+            return
+        sets = ", ".join(f"{k}=?" for k in diff)
+        conn.execute(f"UPDATE tasks SET {sets}, updated_at=? WHERE id=?", (*diff.values(), iso, old["id"]))
+        for k, v in diff.items():
+            self.manager._log_task(conn, old["id"], f"gcal:{k}", old[k], v)
+        if old["sync_hidden"]:
+            summary.added += 1
+        else:
+            summary.updated += 1

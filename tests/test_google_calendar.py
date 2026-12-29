@@ -148,11 +148,11 @@ def test_shared_calendar_events_without_attendees_and_counts(env, db):
     do_sync(sync)
     sync.set_selected([TEAM])
     do_sync(sync)
-    assert set(gtasks(manager)) == {"open", "room"} and manager.all_day_events() == ["워크숍"]
+    assert set(gtasks(manager)) == {"open", "room", "open_day"}
     assert sync.today_counts() == (3, {"내 일정 아님": 1, "참석 거절": 1})
     db.set_setting("gcal_only_accepted", True)
     sync.refresh_today()
-    assert set(gtasks(manager)) == {"open", "room"}
+    assert set(gtasks(manager)) == {"open", "room", "open_day"}
     db.set_setting("gcal_only_accepted", False)
     db.set_setting("gcal_only_my_events", False)
     sync.refresh_today()
@@ -178,18 +178,33 @@ def test_update_cancel_and_user_removal(env):
     assert gtasks(manager)["b"].id == t["b"].id
 
 
+def test_all_day_placed_in_free_time(env, db):
+    manager, sync, client, clock = env
+    client.data[ME] = [allday("x"), ev("meet", 10)]
+    do_sync(sync)
+    day = gtasks(manager)["x"]
+    assert day.category == "all_day" and day.minutes == 30 and day.start is None and not day.is_meeting
+    manager.clock_in()
+    day = gtasks(manager)["x"]
+    meet = gtasks(manager)["meet"]
+    assert day.start and day.end and day.minutes <= 30 and not day.locked
+    assert not (day.start < meet.end and meet.start < day.end)
+    for t in manager.tasks():
+        if t.source == "routine" and t.start and t.category != "focus":
+            assert not (t.start < day.end and day.start < t.end)
+    db.set_setting("gcal_show_all_day", False)
+    sync.refresh_today()
+    assert "x" not in gtasks(manager)
+
+
 def test_all_day_and_overnight(env, db):
     manager, sync, client, clock = env
     client.data[ME] = [allday("x"), ev("night", 23, 120)]
     do_sync(sync)
-    assert manager.all_day_events() == ["워크숍"]
     assert gtasks(manager)["night"].end == dt(0, day=22)
-    db.set_setting("gcal_show_all_day", False)
-    assert manager.all_day_events() == []
-    db.set_setting("gcal_show_all_day", True)
     clock.value = dt(0, 10, day=22)
     sync.refresh_today()
-    assert manager.all_day_events() == []
+    assert "x" not in gtasks(manager)
     assert gtasks(manager)["night"].minutes == 60
 
 
@@ -199,10 +214,10 @@ def test_disconnect_keeps_done(env, db):
     do_sync(sync)
     manager.set_done(gtasks(manager)["b"].id, True)
     sync.disconnect()
-    assert set(gtasks(manager)) == {"b"} and not sync.enabled and manager.all_day_events() == []
+    assert set(gtasks(manager)) == {"b"} and not sync.enabled
     assert db.query_one("SELECT COUNT(*) FROM google_calendar_events")[0] == 0
     do_sync(sync)
-    assert set(gtasks(manager)) == {"a", "b"}
+    assert set(gtasks(manager)) == {"a", "b", "x"}
 
 
 def test_auth_store(tmp_path):
@@ -318,11 +333,11 @@ def test_ui_flow(env, monkeypatch, tmp_path):
     wait_idle(c.gcal)
     assert dlg.lbl_gcal_account.text() == ME and dlg.gcal_list.count() == 2
     names = lambda: [w.table.item(r, 3).text() for r in range(w.table.rowCount())]  # noqa: E731
-    assert "[회의] 고객 미팅" in names() and "워크숍" in w.lbl_all_day.text()
+    assert "[회의] 고객 미팅" in names() and "[종일] 워크숍" in names()
     assert "오늘 일정 2건" in w.lbl_gcal.text()
     assert "09:00 동기화됨" in w.lbl_gcal.text()
     popup.refresh()
-    assert any(lbl.text() == "워크숍" for lbl in popup.body.findChildren(type(popup.title)))
+    assert any("[종일]" in lbl.text() for lbl in popup.body.findChildren(type(popup.title)))
 
     edit = TaskDialog(None, "edit", gtasks(manager)["m"])
     assert edit.name.isReadOnly() and "planned_start" not in edit.edit_fields()
@@ -332,7 +347,7 @@ def test_ui_flow(env, monkeypatch, tmp_path):
     dlg.only_accepted.setChecked(True)
     dlg.btn_gcal_sync.click()
     wait_idle(c.gcal)
-    assert set(gtasks(manager)) == {"t"}
+    assert set(gtasks(manager)) == {"t", "x"}
     assert "오늘 일정 2건 · 필터 제외 1건" in w.lbl_gcal.text()
     assert "수락하지 않은 일정 1건" in dlg.lbl_gcal_status.text()
 

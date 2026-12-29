@@ -126,7 +126,7 @@ def classify(task: EngineTask, now: datetime) -> str:
         return "skip"
     if task.status == "done":
         return "fixed" if task.start and task.end else "skip"
-    if task.status == "in_progress" or task.locked or task.source == "google_calendar":
+    if task.status == "in_progress" or task.locked or (task.source == "google_calendar" and task.category != "all_day"):
         return "fixed" if task.start and task.end else "flex"
     if task.fixed_clock_minutes is not None and task.status in ("planned", "unassigned"):
         return "clock"
@@ -174,8 +174,9 @@ def build_schedule(
     occupied = [(f[0], f[1]) for f in fixed]
     base = max(now, day_start)
     ordered = sorted(flex, key=_sort_key)
-    concrete = [t for t in ordered if not t.elastic]
+    concrete = [t for t in ordered if not t.elastic and t.category != "all_day"]
     elastic = [t for t in ordered if t.elastic]
+    all_day = [t for t in ordered if t.category == "all_day"]
 
     def start_from(task: EngineTask, cursor: datetime) -> datetime:
         if task.earliest_offset is not None:
@@ -224,7 +225,22 @@ def build_schedule(
         occupied.append(chosen)
         cursor = chosen[1]
 
-    # 2차: 탄력 업무(루틴 집중 업무)는 남은 빈 시간을 채운다(최소 15분).
+    # 2차: 종일 일정은 구체 업무를 배치한 뒤 남은 빈 시간에 넣는다(최소 15분).
+    for task in all_day:
+        slot = next(
+            (s for s in free_intervals(occupied, base, day_end) if _minutes(*s) >= MIN_ELASTIC_MINUTES),
+            None,
+        )
+        if slot is None:
+            result.placements[task.id] = Placement(
+                None, None, "unassigned", "다른 업무와 고정 일정으로 남은 시간이 부족합니다."
+            )
+            continue
+        end = slot[0] + timedelta(minutes=min(task.minutes, _minutes(*slot)))
+        result.placements[task.id] = Placement(slot[0], end, "planned")
+        occupied.append((slot[0], end))
+
+    # 3차: 탄력 업무(루틴 집중 업무)는 남은 빈 시간을 채운다(최소 15분).
     for task in elastic:
         slot = next(
             (s for s in free_intervals(occupied, start_from(task, base), day_end) if _minutes(*s) >= MIN_ELASTIC_MINUTES),

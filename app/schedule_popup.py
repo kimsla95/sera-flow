@@ -199,7 +199,9 @@ class SchedulePopup(QWidget):
         h.addWidget(time_label)
 
         tags = []
-        if task.is_meeting:
+        if task.category == "all_day":
+            tags.append(f"<span style='color:{MEETING}'>[종일]</span>")
+        elif task.is_meeting:
             tags.append(f"<span style='color:{MEETING}'>[회의]</span>")
         if task.source == "google_calendar":
             tags.append(f"<span style='color:{MEETING}'>[Google]</span>")
@@ -259,14 +261,6 @@ class SchedulePopup(QWidget):
 
         if status.state == "before":
             self._section("출근 전입니다. 출근하면 시간표가 생성됩니다.")
-        all_day = m.all_day_events()
-        if all_day:
-            self._section("종일 일정", MEETING)
-            label = QLabel(" · ".join(all_day))
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setStyleSheet(f"color:{MEETING}; background:transparent; padding:2px 4px;")
-            self.body_layout.addWidget(label)
         if scheduled:
             done_n = sum(1 for t in scheduled if t.done)
             self._section(f"시간표 (완료 {done_n}/{len(scheduled)})")

@@ -33,7 +33,6 @@ class GoogleCalendarService(QObject):
         self._closed = False
         self._last_try = None
         self._pending = False
-        self._all_day = manager.all_day_events()
         self._done.connect(self._finish, Qt.ConnectionType.QueuedConnection)
 
     # ------------------------------------------------------------ 상태
@@ -153,9 +152,8 @@ class GoogleCalendarService(QObject):
             if not manual and not isinstance(known, ReauthRequired):
                 message = None  # 자동 동기화의 일시적 오류는 상태로만 알린다
         self.state_changed.emit()
-        if error is None and (summary.changed or kind == "connect" or manual or self.manager.all_day_events() != self._all_day):
+        if error is None and (summary.changed or kind == "connect" or manual):
             self.data_changed.emit()
-        self._all_day = self.manager.all_day_events()
         if message:
             self.failed.emit(message, manual)
         if self._pending:
@@ -167,7 +165,6 @@ class GoogleCalendarService(QObject):
             return
         self.store.clear_token()
         self.sync.disconnect()
-        self._all_day = []
         self.state_changed.emit()
         self.data_changed.emit()
 
@@ -201,7 +198,6 @@ class GoogleCalendarService(QObject):
         except Exception:
             log.exception("Google Calendar 일정 반영 실패")
             return
-        self._all_day = self.manager.all_day_events()
         self.state_changed.emit()
         self.data_changed.emit()
 

@@ -50,6 +50,7 @@ EDITABLE_FIELDS = {
 }
 SCHEDULE_FIELDS = {"planned_start", "planned_end", "estimated_minutes", "priority", "status", "is_time_locked", "deadline"}
 GOOGLE_OWNED_FIELDS = {"task_name", "description", "planned_start", "planned_end", "estimated_minutes", "is_time_locked"}
+ALL_DAY_EDITABLE = {"planned_start", "planned_end", "estimated_minutes", "is_time_locked"}
 MANUAL_ORDER_BASE = 500
 
 
@@ -130,7 +131,7 @@ class TaskView:
 
     @property
     def is_meeting(self) -> bool:
-        return self.source == "google_calendar" or self.category == "meeting"
+        return (self.source == "google_calendar" and self.category != "all_day") or self.category == "meeting"
 
     @property
     def time_range(self) -> str:
@@ -469,16 +470,6 @@ class TaskManager:
         )
         return {r["work_date"]: Session.from_row(r) for r in rows}
 
-    def all_day_events(self, d: date | str | None = None) -> list[str]:
-        """표시만 하고 시간을 막지 않는 Google 종일 일정."""
-        if not self.db.get_bool("gcal_show_all_day"):
-            return []
-        rows = self.db.query(
-            "SELECT title FROM schedule_blocks WHERE work_date=? AND is_active=1 AND is_all_day=1 ORDER BY id",
-            (self._d(d or self.today()),),
-        )
-        return [r["title"] for r in rows]
-
     def unassigned(self, d: date | str | None = None) -> list[TaskView]:
         return [t for t in self.tasks(d) if t.status == "unassigned"]
 
@@ -541,7 +532,8 @@ class TaskManager:
             elif isinstance(value, str):
                 value = value.strip() or None if key != "task_name" else value.strip()
             if current["source_type"] == "google_calendar" and key in GOOGLE_OWNED_FIELDS:
-                continue  # Google 원본을 따른다
+                if not (current["category"] == "all_day" and key in ALL_DAY_EDITABLE):
+                    continue  # 시간이 정해진 일정은 Google 원본을 따른다
             values[key] = value
         if "task_name" in values and not values["task_name"]:
             raise TaskError("업무명을 입력하세요.")

@@ -191,7 +191,7 @@ class SettingsDialog(QDialog):
         self.only_mine.setChecked(self.db.get_bool("gcal_only_my_events"))
         self.only_accepted = QCheckBox("참석 수락한 일정만 가져오기")
         self.only_accepted.setChecked(self.db.get_bool("gcal_only_accepted"))
-        self.show_all_day = QCheckBox("종일 일정 표시")
+        self.show_all_day = QCheckBox("종일 일정을 여유 시간에 배치")
         self.show_all_day.setChecked(self.db.get_bool("gcal_show_all_day"))
         self.auto_sync = QCheckBox("자동 동기화 주기")
         self.auto_sync.setChecked(self.db.get_bool("gcal_auto_sync"))
@@ -201,7 +201,7 @@ class SettingsDialog(QDialog):
         self.interval.setValue(self.db.get_int("gcal_sync_interval_minutes", 5))
         self.only_mine.setToolTip("참석자가 지정된 일정 중 내가 빠진 일정을 제외합니다.\n"
                                   "참석자가 없는 일정은 선택한 캘린더에서 모두 가져옵니다.")
-        self.show_all_day.setToolTip("종일 일정은 시간표 위에 표시만 하고 업무 시간을 막지 않습니다.")
+        self.show_all_day.setToolTip("종일 일정은 30분 업무로 만들어, 회의와 고정 업무를 배치한 뒤 남는 시간에 넣습니다.")
         of.addRow(self.only_mine)
         of.addRow(self.only_accepted)
         of.addRow(self.show_all_day)

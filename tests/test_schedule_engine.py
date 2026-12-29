@@ -114,6 +114,21 @@ def test_higher_priority_wrapup_kept_over_low_priority_manual():
     assert any(r.placements[60 + i].status == "unassigned" for i in range(2))
 
 
+def test_all_day_uses_time_left_after_fixed_work():
+    tasks = routine() + [
+        EngineTask(90, "회의", 60, start=dt(10), end=dt(11), locked=True, source="google_calendar"),
+        EngineTask(91, "종일", 30, source="google_calendar", category="all_day"),
+    ]
+    r = build_schedule(START, END, START, tasks)
+    placed = r.placements[91]
+    assert placed.status == "planned" and placed.end - placed.start <= timedelta(minutes=30)
+    assert not (placed.start < dt(11) and dt(10) < placed.end)
+    by_id = {t.id: t for t in tasks}
+    for tid, p in r.placements.items():
+        if tid != 91 and p.start and by_id[tid].category != "focus":
+            assert not (p.start < placed.end and placed.start < p.end)
+
+
 def test_routine_not_earlier_than_offset():
     tasks = [EngineTask(1, "오후 업무", 30, source="routine", order=0, earliest_offset=240)]
     r = build_schedule(START, END, START, tasks)
