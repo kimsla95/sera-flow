@@ -55,7 +55,9 @@ def _force_utf8_console() -> None:
 def setup_logging(log_dir: Path, level: int = logging.INFO) -> Path:
     _force_utf8_console()
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / "SERA Flow.log"
+    from app import APP_ID
+
+    log_file = log_dir / f"{APP_ID}.log"
     root = logging.getLogger()
     root.setLevel(level)
     for noisy in ("google_auth_oauthlib", "requests_oauthlib", "oauthlib", "urllib3"):

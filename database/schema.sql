@@ -1,4 +1,4 @@
--- SERA Flow 기본 스키마 (스키마 버전 1)
+-- Workflow by sera 기본 스키마 (스키마 버전 1)
 -- 시각 컬럼: ISO 8601 + KST 오프셋 문자열 (예: 2026-10-21T09:17:00+09:00)
 -- 날짜 컬럼(work_date): YYYY-MM-DD
 -- 불리언 컬럼: INTEGER 0/1

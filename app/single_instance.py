@@ -7,7 +7,7 @@ import logging
 from PySide6.QtCore import QLockFile, QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from app import paths
+from app import APP_ID, LEGACY_APP_ID, paths
 
 log = logging.getLogger(__name__)
 
@@ -17,8 +17,12 @@ class SingleInstance(QObject):
 
     def __init__(self, name: str | None = None) -> None:
         super().__init__()
-        self.name = name or f"SERA Flow-{getpass.getuser()}"
-        self._lock = QLockFile(str(paths.data_dir() / "SERA Flow.lock"))
+        self.name = name or f"{APP_ID}-{getpass.getuser()}"
+        lock_path = paths.data_dir() / f"{APP_ID}.lock"
+        legacy_lock = paths.data_dir() / f"{LEGACY_APP_ID}.lock"
+        if not lock_path.exists() and legacy_lock.exists():
+            lock_path = legacy_lock
+        self._lock = QLockFile(str(lock_path))
         # 죽은 프로세스의 잠금은 오래되면 걷어낸다. 0이면 응답 없는 잠금이 영구히 남는다.
         self._lock.setStaleLockTime(30_000)
         self._server: QLocalServer | None = None

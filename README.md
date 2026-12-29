@@ -7,9 +7,9 @@
 
 ## 다운로드
 
-Python을 설치하지 않고 쓰려면 [v0.2.0 릴리스](https://github.com/kimsla95/sera-flow/releases/tag/v0.2.0)에서 `SERA-Flow-0.2.0-windows.zip`을 받아 압축을 풉니다. v0.2.0 압축 안의 실행 파일 이름은 아직 `SERA Flow.exe`입니다. 다음 빌드부터 `Workflow by sera.exe`입니다. 이전 이름으로 쓰던 기록은 그대로 이어집니다. 실행 파일만 따로 옮기면 동작하지 않습니다.
+Python을 설치하지 않고 쓰려면 [v0.3.0 릴리스](https://github.com/kimsla95/sera-flow/releases/tag/v0.3.0)에서 `Workflow-by-sera-0.3.0-windows.zip`을 받아 압축을 풉니다. 풀린 폴더의 `Workflow by sera.exe`를 실행합니다. 이전 이름 `SERA Flow`로 쓰던 기록은 처음 실행할 때 새 위치로 옮깁니다. 실행 파일만 따로 옮기면 동작하지 않습니다. 이전에 쓰던 `SERA Flow`가 켜져 있으면 먼저 종료하세요.
 
-각 사람의 출근 기록, 메모, 프로젝트는 그 PC의 `%LOCALAPPDATA%\SERA Flow`에 따로 저장됩니다.
+각 사람의 출근 기록, 메모, 프로젝트는 그 PC의 `%LOCALAPPDATA%\Workflow by sera`에 따로 저장됩니다. 예전 `%LOCALAPPDATA%\SERA Flow` 폴더가 있으면 처음 실행할 때 이 위치로 옮깁니다.
 
 처음 실행하면 Windows 로그인 시 자동 실행이 켜집니다. 설정 → 일반 설정에서 끌 수 있습니다.
 
@@ -21,7 +21,7 @@ Python을 설치하지 않고 쓰려면 [v0.2.0 릴리스](https://github.com/ki
 ## 설치 및 실행 (소스)
 
 ```powershell
-cd "SERA Flow"
+cd "Workflow by sera"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
@@ -136,12 +136,12 @@ pytest는 임시 폴더를 사용하므로 실제 사용자 데이터에 영향�
 
 | 항목 | 위치 |
 | --- | --- |
-| 데이터베이스 | `%LOCALAPPDATA%\SERA Flow\SERA Flow.db` |
-| 로그 | `%LOCALAPPDATA%\SERA Flow\logs\SERA Flow.log` |
-| 마이그레이션 전 자동 백업 / 수동 백업 | `%LOCALAPPDATA%\SERA Flow\backups\` |
-| Google 인증 파일 | `%LOCALAPPDATA%\SERA Flow\auth\` |
+| 데이터베이스 | `%LOCALAPPDATA%\Workflow by sera\Workflow by sera.db` |
+| 로그 | `%LOCALAPPDATA%\Workflow by sera\logs\Workflow by sera.log` |
+| 마이그레이션 전 자동 백업 / 수동 백업 | `%LOCALAPPDATA%\Workflow by sera\backups\` |
+| Google 인증 파일 | `%LOCALAPPDATA%\Workflow by sera\auth\` |
 
-EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이터를 저장하지 않습니다. 환경변수 `WORKFLOW8_DATA_DIR` 로 위치를 바꿀 수 있습니다. 중복 실행을 막기 위해 같은 폴더에 `SERA Flow.lock` 파일을 사용합니다.
+EXE로 빌드해도 실행 파일 폴더나 임시 폴더에는 사용자 데이터를 저장하지 않습니다. 환경변수 `WORKFLOW8_DATA_DIR` 로 위치를 바꿀 수 있습니다. 중복 실행을 막기 위해 같은 폴더에 `Workflow by sera.lock` 파일을 사용합니다.
 
 ## 데이터베이스와 시간 규칙
 

@@ -1,11 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""SERA Flow Windows 실행 파일 빌드 설정.
+"""Workflow by sera Windows 실행 파일 빌드 설정.
 
-사용법 (SERA Flow 폴더에서):
-    .\\.venv\\Scripts\\pyinstaller.exe --noconfirm --clean "SERA Flow.spec"
+사용법 (프로젝트 폴더에서):
+    .\\.venv\\Scripts\\pyinstaller.exe --noconfirm --clean "Workflow by sera.spec"
 
 결과: dist\\Workflow by sera\\Workflow by sera.exe
-사용자 데이터는 실행 파일이 아니라 %LOCALAPPDATA%\\SERA Flow 에 저장된다.
+사용자 데이터는 실행 파일이 아니라 %LOCALAPPDATA%\\Workflow by sera 에 저장된다.
 """
 from PyInstaller.utils.hooks import collect_data_files
 
