@@ -4,7 +4,7 @@
 사용법 (SERA Flow 폴더에서):
     .\\.venv\\Scripts\\pyinstaller.exe --noconfirm --clean "SERA Flow.spec"
 
-결과: dist\\SERA Flow\\SERA Flow.exe
+결과: dist\\Workflow by sera\\Workflow by sera.exe
 사용자 데이터는 실행 파일이 아니라 %LOCALAPPDATA%\\SERA Flow 에 저장된다.
 """
 from PyInstaller.utils.hooks import collect_data_files
@@ -36,7 +36,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="SERA Flow",
+    name="Workflow by sera",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -56,5 +56,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="SERA Flow",
+    name="Workflow by sera",
 )

@@ -26,9 +26,9 @@ def tm(db):
 
 def test_filenames_and_periods():
     d = date(2026, 10, 21)
-    assert default_filename("daily", d) == "SERA Flow_일일업무_20261021.txt"
-    assert default_filename("weekly", d) == "SERA Flow_주간업무_2026-W43.txt"
-    assert default_filename("monthly", d) == "SERA Flow_월간업무_2026-10.txt"
+    assert default_filename("daily", d) == "Workflow by sera_일일업무_20261021.txt"
+    assert default_filename("weekly", d) == "Workflow by sera_주간업무_2026-W43.txt"
+    assert default_filename("monthly", d) == "Workflow by sera_월간업무_2026-10.txt"
     assert period_for("weekly", d) == (date(2026, 10, 19), date(2026, 10, 25))
     assert period_for("monthly", d) == (date(2026, 10, 1), date(2026, 10, 31))
 

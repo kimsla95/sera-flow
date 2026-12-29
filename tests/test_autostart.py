@@ -11,6 +11,7 @@ def _fake_registry(monkeypatch):
     monkeypatch.setattr(autostart.sys, "platform", "win32")
     monkeypatch.setattr(autostart, "set_enabled", set_enabled)
     monkeypatch.setattr(autostart, "registered_command", lambda: state["value"])
+    monkeypatch.setattr(autostart, "_read_run_value", lambda name: state["value"] if name == autostart.VALUE_NAME else None)
     return state
 
 

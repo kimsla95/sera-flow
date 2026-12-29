@@ -33,7 +33,7 @@ def main() -> int:
 
     instance = SingleInstance()
     if not instance.try_acquire():
-        log.info("이미 실행 중인 SERA Flow에 표시 요청 후 종료")
+        log.info("이미 실행 중인 %s에 표시 요청 후 종료", APP_NAME)
         return 0
 
     from app.icons import app_icon

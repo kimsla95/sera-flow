@@ -213,7 +213,7 @@ class MemoStrip(QWidget):
     def __init__(self, board: "MemoBoard") -> None:
         super().__init__(None)
         self.board = board
-        self.setWindowTitle("SERA Flow 메모")
+        self.setWindowTitle("Workflow by sera 메모")
         self.setWindowFlags(
             Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
         )
